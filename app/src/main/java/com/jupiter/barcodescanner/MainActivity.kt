@@ -17,8 +17,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.Toast
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.CameraSelector
@@ -54,7 +52,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val pickImage = registerForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
+        ActivityResultContracts.GetContent()
     ) { uri -> if (uri != null) scanFromGallery(uri) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,7 +64,7 @@ class MainActivity : AppCompatActivity() {
         flashButton = findViewById(R.id.flashButton)
 
         findViewById<ImageButton>(R.id.galleryButton).setOnClickListener {
-            pickImage.launch(PickVisualMediaRequest(PickVisualMedia.VisualMediaType.Photo))
+            pickImage.launch("image/*")
         }
         findViewById<Button>(R.id.copyButton).setOnClickListener { copyAll() }
         findViewById<Button>(R.id.clearButton).setOnClickListener { clearAll() }
