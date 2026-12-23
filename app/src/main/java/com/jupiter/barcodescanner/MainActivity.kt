@@ -18,6 +18,7 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.CameraSelector
@@ -65,7 +66,7 @@ class MainActivity : AppCompatActivity() {
         flashButton = findViewById(R.id.flashButton)
 
         findViewById<ImageButton>(R.id.galleryButton).setOnClickListener {
-            pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PhotoOrVideo.Photo))
+            pickImage.launch(PickVisualMediaRequest(PickVisualMedia.VisualMediaType.Photo))
         }
         findViewById<Button>(R.id.copyButton).setOnClickListener { copyAll() }
         findViewById<Button>(R.id.clearButton).setOnClickListener { clearAll() }
@@ -194,15 +195,14 @@ class MainActivity : AppCompatActivity() {
             val cameraId = manager.cameraIdList.firstOrNull { !it.startsWith("2") }
                 ?: manager.cameraIdList.firstOrNull()
                 ?: return
-            try {
-                manager.setTorchMode(cameraId, !torchOn)
-                torchOn = !torchOn
-                flashButton.setImageResource(
-                    if (torchOn) R.drawable.ic_flash_on else R.drawable.ic_flash_off
-                )
-            } catch (e: Exception) {
-                Toast.makeText(this, "手电筒切换失败：${e.message}", Toast.LENGTH_SHORT).show()
-            }
+            manager.setTorchMode(cameraId, !torchOn)
+            torchOn = !torchOn
+            flashButton.setImageResource(
+                if (torchOn) R.drawable.ic_flash_on else R.drawable.ic_flash_off
+            )
+        } catch (e: Exception) {
+            Toast.makeText(this, "手电筒切换失败：${e.message}", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun scanFromGallery(uri: Uri) {
