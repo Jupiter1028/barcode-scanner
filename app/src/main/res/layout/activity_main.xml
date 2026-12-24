@@ -27,8 +27,7 @@
     <View
         android:id="@+id/frame"
         android:layout_width="280dp"
-        android:layout_height="280dp"
-        android:background="@drawable/scan_frame"
+        android:layout_height="120dp"
         app:layout_constraintBottom_toTopOf="@id/panel"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -51,10 +50,21 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="一维码扫描"
+            android:text="条码扫描器"
             android:textColor="#FFFFFF"
             android:textSize="18sp"
             android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/modeButton"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:layout_marginEnd="8dp"
+            android:background="#66000000"
+            android:contentDescription="切换一维码/二维码扫描模式"
+            android:text="一维码"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
 
         <ImageButton
             android:id="@+id/flashButton"

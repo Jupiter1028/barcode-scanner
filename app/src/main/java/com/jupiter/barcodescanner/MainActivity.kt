@@ -2,17 +2,20 @@ package com.jupiter.barcodescanner
 
 import android.graphics.BitmapFactory
 import android.Manifest
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
@@ -25,6 +28,7 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
@@ -39,6 +43,8 @@ class MainActivity : AppCompatActivity() {
 
     private var torchOn = false
     private var lastResult = ""
+    private var picking = false
+    private var scanMode1D = true
     private val analysisExecutor = Executors.newSingleThreadExecutor()
     private val barcodeScanner = BarcodeScanning.getClient()
     private val prefs get() = getSharedPreferences("barcode_prefs", Context.MODE_PRIVATE)
@@ -62,6 +68,7 @@ class MainActivity : AppCompatActivity() {
         previewView = findViewById(R.id.previewView)
         resultText = findViewById(R.id.resultText)
         flashButton = findViewById(R.id.flashButton)
+        val modeButton = findViewById<Button>(R.id.modeButton)
 
         findViewById<ImageButton>(R.id.galleryButton).setOnClickListener {
             pickImage.launch("image/*")
@@ -70,8 +77,13 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.clearButton).setOnClickListener { clearAll() }
         findViewById<Button>(R.id.saveButton).setOnClickListener { saveToFile() }
         flashButton.setOnClickListener { toggleFlash() }
+        modeButton.setOnClickListener {
+            scanMode1D = !scanMode1D
+            applyScanMode()
+        }
 
         resultText.setText(prefs.getString(keyText, ""))
+        applyScanMode()
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
@@ -113,18 +125,70 @@ class MainActivity : AppCompatActivity() {
             val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
             barcodeScanner.process(image)
                 .addOnSuccessListener { barcodes ->
-                    for (barcode in barcodes) {
-                        val value = barcode.rawValue
-                        if (!value.isNullOrBlank() && value != lastResult) {
-                            lastResult = value
-                            runOnUiThread { appendResult(value) }
-                            break
-                        }
-                    }
+                    handleBarcodeValues(barcodes.mapNotNull { it.rawValue?.takeIf { it.isNotBlank() } }.distinct())
                 }
                 .addOnFailureListener { /* 单帧识别失败，忽略 */ }
         }
         imageProxy.close()
+    }
+
+    private fun handleBarcodeValues(values: List<String>) {
+        if (values.isEmpty() || picking) return
+        if (values.size == 1 && values[0] == lastResult) return
+        if (values.size == 1) {
+            lastResult = values[0]
+            runOnUiThread { appendResult(values[0]); beep() }
+        } else {
+            runOnUiThread { presentChoices(values) }
+        }
+    }
+
+    private fun presentChoices(values: List<String>) {
+        picking = true
+        AlertDialog.Builder(this)
+            .setTitle("识别到 ${values.size} 个条码，选择一个")
+            .setItems(values.toTypedArray()) { _, which ->
+                picking = false
+                lastResult = values[which]
+                appendResult(values[which])
+                beep()
+            }
+            .setOnCancelListener {
+                picking = false
+                lastResult = values[0]
+            }
+            .show()
+    }
+
+    private fun beep() {
+        Thread {
+            try {
+                val tg = ToneGenerator(ToneGenerator.STREAM_MUSIC, 80)
+                tg.startTone(ToneGenerator.TONE_PROP_ACK, 150)
+                Thread.sleep(250)
+                tg.release()
+            } catch (_: Exception) {
+                // 提示音失败不影响主流程
+            }
+        }.start()
+    }
+
+    private fun applyScanMode() {
+        val density = resources.displayMetrics.density
+        val frame = findViewById<View>(R.id.frame)
+        val lp = frame.layoutParams as ConstraintLayout.LayoutParams
+        if (scanMode1D) {
+            lp.width = (300 * density).toInt()
+            lp.height = (120 * density).toInt()
+            frame.background = ContextCompat.getDrawable(this, R.drawable.scan_frame_1d)
+        } else {
+            lp.width = (240 * density).toInt()
+            lp.height = (240 * density).toInt()
+            frame.background = ContextCompat.getDrawable(this, R.drawable.scan_frame_2d)
+        }
+        frame.layoutParams = lp
+        findViewById<Button>(R.id.modeButton).text =
+            if (scanMode1D) "一维码" else "二维码"
     }
 
     private fun appendResult(value: String) {
@@ -216,13 +280,13 @@ class MainActivity : AppCompatActivity() {
         val image = InputImage.fromBitmap(bitmap, 0)
         barcodeScanner.process(image)
             .addOnSuccessListener { barcodes ->
-                val value = barcodes.firstOrNull()?.rawValue?.takeIf { it.isNotBlank() }
-                if (value != null) {
-                    runOnUiThread { appendResult(value) }
-                } else {
+                val values = barcodes.mapNotNull { it.rawValue?.takeIf { it.isNotBlank() } }.distinct()
+                if (values.isEmpty()) {
                     runOnUiThread {
-                        Toast.makeText(this, "这张图里没有识别到条形码", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "这张图里没有识别到条码", Toast.LENGTH_SHORT).show()
                     }
+                } else {
+                    handleBarcodeValues(values)
                 }
             }
             .addOnFailureListener {
