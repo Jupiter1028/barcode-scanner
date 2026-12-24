@@ -4,12 +4,13 @@ import android.graphics.BitmapFactory
 import android.Manifest
 import android.app.AlertDialog
 import android.content.ClipData
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraManager
-import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -163,7 +164,7 @@ class MainActivity : AppCompatActivity() {
     private fun beep() {
         Thread {
             try {
-                val tg = ToneGenerator(ToneGenerator.STREAM_MUSIC, 80)
+                val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
                 tg.startTone(ToneGenerator.TONE_PROP_ACK, 150)
                 Thread.sleep(250)
                 tg.release()
