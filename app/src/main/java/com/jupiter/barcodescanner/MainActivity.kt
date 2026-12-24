@@ -17,6 +17,7 @@ import android.os.SystemClock
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Size
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.ImageButton
@@ -26,6 +27,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -39,6 +41,7 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
 
@@ -53,9 +56,13 @@ class MainActivity : AppCompatActivity() {
     private var picking = false
     private var scanMode1D = true
     private var camera: Camera? = null
+    private var torchAuto = false
+    private var lastMeteringAt = 0L
+    private var initialSpan = 0f
+    private var zoomBase = 1f
+    private val recentResults = ArrayDeque<List<String>>()
     private val analysisExecutor = Executors.newSingleThreadExecutor()
     private val barcodeScanner = BarcodeScanning.getClient()
-    private var lastFrameValues: List<String> = emptyList()
     private var lastAnalyzeAt = 0L
     private val prefs get() = getSharedPreferences("barcode_prefs", Context.MODE_PRIVATE)
     private val keyText = "saved_text"
@@ -105,6 +112,39 @@ class MainActivity : AppCompatActivity() {
         }
 
         applyScanMode()
+
+        previewView.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    focusAt(event.x, event.y)
+                    true
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (event.pointerCount == 2) {
+                        initialSpan = spacing(event)
+                        zoomBase = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
+                    }
+                    false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (event.pointerCount == 2 && initialSpan > 0f) {
+                        val state = camera?.cameraInfo?.zoomState?.value
+                        val ratio = (spacing(event) / initialSpan).coerceIn(0.5f, 8f)
+                        val target = (zoomBase * ratio).coerceIn(
+                            state?.minZoomRatio ?: 1f,
+                            state?.maxZoomRatio ?: 8f
+                        )
+                        camera?.cameraControl?.setZoomRatio(target)
+                    }
+                    false
+                }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    if (event.pointerCount < 2) initialSpan = 0f
+                    false
+                }
+                MotionEvent.ACTION_UP -> false
+            }
+        }
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
@@ -157,13 +197,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun analyze(imageProxy: ImageProxy) {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastAnalyzeAt < 220) {
+        if (now - lastAnalyzeAt < 150) {
             imageProxy.close()
             return
         }
         lastAnalyzeAt = now
         val mediaImage = imageProxy.image
         if (mediaImage != null) {
+            val lum = averageLuminance(imageProxy)
+            maybeAutoTorch(lum)
             val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
             barcodeScanner.process(image)
                 .addOnSuccessListener { barcodes ->
@@ -171,20 +213,85 @@ class MainActivity : AppCompatActivity() {
                         .mapNotNull { it.rawValue?.takeIf { it.isNotBlank() } }
                         .distinct()
                     if (fresh.isEmpty()) {
-                        lastFrameValues = emptyList()
+                        if (now - lastMeteringAt > 2500) {
+                            runOnUiThread {
+                                focusAt(previewView.width / 2f, previewView.height / 2f)
+                            }
+                        }
                         return@addOnSuccessListener
                     }
-                    val confirmed = fresh.filter { lastFrameValues.contains(it) }
+                    val confirmed = fresh.filter { v -> recentResults.any { v in it } }
                     if (confirmed.isNotEmpty()) {
-                        lastFrameValues = emptyList()
+                        recentResults.clear()
                         handleBarcodeValues(confirmed)
                     } else {
-                        lastFrameValues = fresh
+                        recentResults.addLast(fresh)
+                        while (recentResults.size > 3) recentResults.removeFirst()
                     }
                 }
                 .addOnFailureListener { /* 单帧识别失败，忽略 */ }
         }
         imageProxy.close()
+    }
+
+    private fun averageLuminance(imageProxy: ImageProxy): Float {
+        return try {
+            val plane = imageProxy.planes[0]
+            val bytes = ByteArray(plane.buffer.remaining())
+            plane.buffer.get(bytes)
+            val rowStride = plane.rowStride
+            var sum = 0L
+            var count = 0
+            val rows = bytes.size / rowStride
+            for (row in 0 until rows step 4) {
+                val rowStart = row * rowStride
+                for (x in rowStart until rowStart + rowStride step maxOf(8, rowStride / 24)) {
+                    sum += bytes[x].toLong()
+                    count++
+                }
+            }
+            if (count > 0) sum / count else 255f
+        } catch (_: Exception) {
+            255f
+        }
+    }
+
+    private fun maybeAutoTorch(lum: Float) {
+        if (lum < 45 && !torchOn) {
+            enableTorch(true, auto = true)
+        } else if (lum > 110 && torchAuto) {
+            enableTorch(false, auto = true)
+        }
+    }
+
+    private fun enableTorch(on: Boolean, auto: Boolean) {
+        val cam = camera ?: return
+        cam.cameraControl.enableTorch(on)
+        torchOn = on
+        torchAuto = auto
+        flashButton.setImageResource(
+            if (torchOn) R.drawable.ic_flash_on else R.drawable.ic_flash_off
+        )
+    }
+
+    private fun focusAt(x: Float, y: Float) {
+        val cam = camera ?: return
+        try {
+            val point = previewView.meteringPointFactory.createPoint(x, y, 1f)
+            val action = FocusMeteringAction.Builder(point)
+                .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                .build()
+            cam.cameraControl.startFocusAndMetering(action)
+            lastMeteringAt = SystemClock.elapsedRealtime()
+        } catch (_: Exception) {
+            // 对焦失败不影响主流程
+        }
+    }
+
+    private fun spacing(event: MotionEvent): Float {
+        val dx = event.getX(0) - event.getX(1)
+        val dy = event.getY(0) - event.getY(1)
+        return Math.hypot(dx, dy.toDouble()).toFloat()
     }
 
     private fun handleBarcodeValues(values: List<String>) {
@@ -300,11 +407,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "这台设备没有闪光灯", Toast.LENGTH_SHORT).show()
             return
         }
-        torchOn = !torchOn
-        cam.cameraControl.enableTorch(torchOn)
-        flashButton.setImageResource(
-            if (torchOn) R.drawable.ic_flash_on else R.drawable.ic_flash_off
-        )
+        enableTorch(!torchOn, auto = false)
     }
 
     private fun scanFromGallery(uri: Uri) {
