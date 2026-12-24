@@ -203,33 +203,37 @@ class MainActivity : AppCompatActivity() {
         }
         lastAnalyzeAt = now
         val mediaImage = imageProxy.image
-        if (mediaImage != null) {
-            val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-            barcodeScanner.process(image)
-                .addOnSuccessListener { barcodes ->
-                    val fresh = barcodes
-                        .mapNotNull { it.rawValue?.takeIf { it.isNotBlank() } }
-                        .distinct()
-                    if (fresh.isEmpty()) {
-                        if (now - lastMeteringAt > 2500) {
-                            runOnUiThread {
-                                focusAt(previewView.width / 2f, previewView.height / 2f)
-                            }
-                        }
-                        return@addOnSuccessListener
-                    }
-                    val confirmed = fresh.filter { v -> recentResults.any { v in it } }
-                    if (confirmed.isNotEmpty()) {
-                        recentResults.clear()
-                        handleBarcodeValues(confirmed)
-                    } else {
-                        recentResults.addLast(fresh)
-                        while (recentResults.size > 3) recentResults.removeFirst()
-                    }
-                }
-                .addOnFailureListener { /* 单帧识别失败，忽略 */ }
+        if (mediaImage == null) {
+            imageProxy.close()
+            return
         }
-        imageProxy.close()
+        val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+        barcodeScanner.process(image)
+            .addOnSuccessListener { barcodes ->
+                imageProxy.close()
+                val fresh = barcodes
+                    .mapNotNull { it.rawValue?.takeIf { it.isNotBlank() } }
+                    .distinct()
+                if (fresh.isEmpty()) {
+                    if (now - lastMeteringAt > 2500) {
+                        runOnUiThread {
+                            focusAt(previewView.width / 2f, previewView.height / 2f)
+                        }
+                    }
+                    return@addOnSuccessListener
+                }
+                val confirmed = fresh.filter { v -> recentResults.any { v in it } }
+                if (confirmed.isNotEmpty()) {
+                    recentResults.clear()
+                    handleBarcodeValues(confirmed)
+                } else {
+                    recentResults.addLast(fresh)
+                    while (recentResults.size > 3) recentResults.removeFirst()
+                }
+            }
+            .addOnFailureListener {
+                imageProxy.close()
+            }
     }
 
     private fun enableTorch(on: Boolean) {
