@@ -229,12 +229,14 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+        val imgW = if (imageProxy.imageInfo.rotationDegrees == 90) imageProxy.height else imageProxy.width
+        val imgH = if (imageProxy.imageInfo.rotationDegrees == 90) imageProxy.width else imageProxy.height
         val scanner = if (scanMode1D) scanner1D else scanner2D
         scanner.process(image)
             .addOnSuccessListener { barcodes ->
                 imageProxy.close()
                 val fresh = barcodes
-                    .filter { isBarcodeInFrame(it) }
+                    .filter { isBarcodeInFrame(it, imgW, imgH) }
                     .mapNotNull { it.rawValue?.takeIf { it.isNotBlank() } }
                     .distinct()
                 if (fresh.isEmpty()) {
@@ -322,23 +324,28 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun isBarcodeInFrame(barcode: Barcode): Boolean {
+    private fun isBarcodeInFrame(barcode: Barcode, imgW: Int, imgH: Int): Boolean {
         val pv = previewView
+        val vw = pv.width.toFloat()
+        val vh = pv.height.toFloat()
+        if (vw <= 0 || vh <= 0 || imgW <= 0 || imgH <= 0) return true
+        val scale = maxOf(vw / imgW, vh / imgH)
+        val offX = (vw - imgW * scale) / 2f
+        val offY = (vh - imgH * scale) / 2f
         val locPv = IntArray(2)
         pv.getLocationInWindow(locPv)
         val locFr = IntArray(2)
         frameView.getLocationInWindow(locFr)
-        val fw = frameView.width.toFloat()
-        val fh = frameView.height.toFloat()
-        if (fw <= 0f || fh <= 0f || pv.width <= 0 || pv.height <= 0) return true
-        val x0 = (locFr[0] - locPv[0]) / pv.width
-        val y0 = (locFr[1] - locPv[1]) / pv.height
-        val x1 = x0 + fw / pv.width
-        val y1 = y0 + fh / pv.height
+        val frX = (locFr[0] - locPv[0]).toFloat()
+        val frY = (locFr[1] - locPv[1]).toFloat()
+        val ix0 = (frX - offX) / scale
+        val iy0 = (frY - offY) / scale
+        val ix1 = (frX + frameView.width - offX) / scale
+        val iy1 = (frY + frameView.height - offY) / scale
         val bb = barcode.boundingBox ?: return true
         val cx = bb.centerX()
         val cy = bb.centerY()
-        return cx > x0 - 0.1 && cx < x1 + 0.1 && cy > y0 - 0.1 && cy < y1 + 0.1
+        return cx > ix0 && cx < ix1 && cy > iy0 && cy < iy1
     }
 
     private fun beep() {
