@@ -292,7 +292,7 @@ class MainActivity : AppCompatActivity() {
     private fun handleBarcodeValues(values: List<String>) {
         if (values.isEmpty() || picking) return
         val now = SystemClock.elapsedRealtime()
-        if (values.size == 1 && values[0] == lastHandledValue && now - lastHandledAt < 3000) return
+        if (values.size == 1 && values[0] == lastHandledValue && now - lastHandledAt < 2000) return
         lastResult = values[0]
         lastHandledValue = values[0]
         lastHandledAt = now
