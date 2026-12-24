@@ -143,6 +143,7 @@ class MainActivity : AppCompatActivity() {
                     false
                 }
                 MotionEvent.ACTION_UP -> false
+                else -> false
             }
         }
 
@@ -250,7 +251,7 @@ class MainActivity : AppCompatActivity() {
                     count++
                 }
             }
-            if (count > 0) sum / count else 255f
+            if (count > 0) sum.toFloat() / count else 255f
         } catch (_: Exception) {
             255f
         }
@@ -291,7 +292,7 @@ class MainActivity : AppCompatActivity() {
     private fun spacing(event: MotionEvent): Float {
         val dx = event.getX(0) - event.getX(1)
         val dy = event.getY(0) - event.getY(1)
-        return Math.hypot(dx, dy.toDouble()).toFloat()
+        return Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
     }
 
     private fun handleBarcodeValues(values: List<String>) {
