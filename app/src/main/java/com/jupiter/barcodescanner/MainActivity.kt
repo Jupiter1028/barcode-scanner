@@ -1,28 +1,28 @@
 package com.jupiter.barcodescanner
 
-import android.graphics.BitmapFactory
-import android.Manifest
 import android.app.AlertDialog
 import android.content.ClipData
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
-import android.hardware.camera2.CameraManager
+import android.graphics.BitmapFactory
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Size
 import android.view.View
 import android.widget.Button
-import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -31,6 +31,8 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import java.io.File
@@ -39,17 +41,21 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     private lateinit var previewView: PreviewView
-    private lateinit var resultText: EditText
     private lateinit var flashButton: ImageButton
+    private lateinit var resultsList: RecyclerView
+    private lateinit var emptyHint: TextView
+    private lateinit var adapter: ResultAdapter
 
     private var torchOn = false
     private var lastResult = ""
     private var picking = false
     private var scanMode1D = true
+    private var camera: Camera? = null
     private val analysisExecutor = Executors.newSingleThreadExecutor()
     private val barcodeScanner = BarcodeScanning.getClient()
     private val prefs get() = getSharedPreferences("barcode_prefs", Context.MODE_PRIVATE)
     private val keyText = "saved_text"
+    private val results = mutableListOf<String>()
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -67,9 +73,20 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         previewView = findViewById(R.id.previewView)
-        resultText = findViewById(R.id.resultText)
         flashButton = findViewById(R.id.flashButton)
+        resultsList = findViewById(R.id.resultsList)
+        emptyHint = findViewById(R.id.emptyHint)
         val modeButton = findViewById<Button>(R.id.modeButton)
+
+        adapter = ResultAdapter { pos ->
+            results.removeAt(pos)
+            adapter.submit(results.toList())
+            persist()
+        }
+        resultsList.layoutManager = LinearLayoutManager(this)
+        resultsList.adapter = adapter
+        adapter.submit(loadResults())
+        persist()
 
         findViewById<ImageButton>(R.id.galleryButton).setOnClickListener {
             pickImage.launch("image/*")
@@ -83,7 +100,6 @@ class MainActivity : AppCompatActivity() {
             applyScanMode()
         }
 
-        resultText.setText(prefs.getString(keyText, ""))
         applyScanMode()
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
@@ -93,6 +109,20 @@ class MainActivity : AppCompatActivity() {
         } else {
             requestPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
+    }
+
+    private fun loadResults(): List<String> =
+        prefs.getString(keyText, "")?.split("\n")?.filter { it.isNotBlank() } ?: emptyList()
+
+    private fun persist() {
+        prefs.edit().putString(keyText, results.joinToString("\n")).apply()
+        emptyHint.visibility = if (results.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun addResult(value: String) {
+        results.add(value)
+        adapter.submit(results.toList())
+        persist()
     }
 
     private fun startCamera() {
@@ -105,10 +135,11 @@ class MainActivity : AppCompatActivity() {
                 }
                 val analysis = ImageAnalysis.Builder()
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setTargetResolution(Size(1280, 720))
                     .build()
                     .also { it.setAnalyzer(analysisExecutor, ::analyze) }
                 provider.unbindAll()
-                provider.bindToLifecycle(
+                camera = provider.bindToLifecycle(
                     this,
                     CameraSelector.DEFAULT_BACK_CAMERA,
                     preview,
@@ -126,7 +157,9 @@ class MainActivity : AppCompatActivity() {
             val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
             barcodeScanner.process(image)
                 .addOnSuccessListener { barcodes ->
-                    handleBarcodeValues(barcodes.mapNotNull { it.rawValue?.takeIf { it.isNotBlank() } }.distinct())
+                    handleBarcodeValues(
+                        barcodes.mapNotNull { it.rawValue?.takeIf { it.isNotBlank() } }.distinct()
+                    )
                 }
                 .addOnFailureListener { /* 单帧识别失败，忽略 */ }
         }
@@ -136,28 +169,22 @@ class MainActivity : AppCompatActivity() {
     private fun handleBarcodeValues(values: List<String>) {
         if (values.isEmpty() || picking) return
         if (values.size == 1 && values[0] == lastResult) return
-        if (values.size == 1) {
-            lastResult = values[0]
-            runOnUiThread { appendResult(values[0]); beep() }
-        } else {
-            runOnUiThread { presentChoices(values) }
-        }
+        lastResult = values[0]
+        beep()
+        runOnUiThread { presentConfirm(values) }
     }
 
-    private fun presentChoices(values: List<String>) {
+    private fun presentConfirm(values: List<String>) {
         picking = true
+        var selected = 0
         AlertDialog.Builder(this)
-            .setTitle("识别到 ${values.size} 个条码，选择一个")
-            .setItems(values.toTypedArray()) { _, which ->
+            .setTitle(if (values.size == 1) "识别成功" else "识别到 ${values.size} 个条码，选择一个")
+            .setSingleChoiceItems(values.toTypedArray(), 0) { _, which -> selected = which }
+            .setPositiveButton("确定加入") { _, _ ->
                 picking = false
-                lastResult = values[which]
-                appendResult(values[which])
-                beep()
+                addResult(values[selected])
             }
-            .setOnCancelListener {
-                picking = false
-                lastResult = values[0]
-            }
+            .setNegativeButton("取消") { _, _ -> picking = false }
             .show()
     }
 
@@ -179,8 +206,8 @@ class MainActivity : AppCompatActivity() {
         val frame = findViewById<View>(R.id.frame)
         val lp = frame.layoutParams as ConstraintLayout.LayoutParams
         if (scanMode1D) {
-            lp.width = (300 * density).toInt()
-            lp.height = (120 * density).toInt()
+            lp.width = (320 * density).toInt()
+            lp.height = (140 * density).toInt()
             frame.background = ContextCompat.getDrawable(this, R.drawable.scan_frame_1d)
         } else {
             lp.width = (240 * density).toInt()
@@ -192,34 +219,28 @@ class MainActivity : AppCompatActivity() {
             if (scanMode1D) "一维码" else "二维码"
     }
 
-    private fun appendResult(value: String) {
-        resultText.append("$value\n")
-        resultText.setSelection(resultText.length())
-        prefs.edit().putString(keyText, resultText.text.toString()).apply()
-    }
-
     private fun copyAll() {
-        val text = resultText.text.toString().trim()
-        if (text.isEmpty()) {
+        if (results.isEmpty()) {
             Toast.makeText(this, "没有可复制的内容", Toast.LENGTH_SHORT).show()
             return
         }
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("barcodes", text))
-        Toast.makeText(this, "已复制 ${text.lines().size} 条结果", Toast.LENGTH_SHORT).show()
+        cm.setPrimaryClip(ClipData.newPlainText("barcodes", results.joinToString("\n")))
+        Toast.makeText(this, "已复制 ${results.size} 条结果", Toast.LENGTH_SHORT).show()
     }
 
     private fun clearAll() {
-        resultText.text.clear()
-        prefs.edit().putString(keyText, "").apply()
+        results.clear()
+        adapter.submit(results.toList())
+        persist()
     }
 
     private fun saveToFile() {
-        val content = resultText.text.toString().trim()
-        if (content.isEmpty()) {
+        if (results.isEmpty()) {
             Toast.makeText(this, "没有可保存的内容", Toast.LENGTH_SHORT).show()
             return
         }
+        val content = results.joinToString("\n")
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
@@ -253,19 +274,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleFlash() {
-        val manager = getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
-        try {
-            val cameraId = manager.cameraIdList.firstOrNull { !it.startsWith("2") }
-                ?: manager.cameraIdList.firstOrNull()
-                ?: return
-            manager.setTorchMode(cameraId, !torchOn)
-            torchOn = !torchOn
-            flashButton.setImageResource(
-                if (torchOn) R.drawable.ic_flash_on else R.drawable.ic_flash_off
-            )
-        } catch (e: Exception) {
-            Toast.makeText(this, "手电筒切换失败：${e.message}", Toast.LENGTH_SHORT).show()
+        val cam = camera ?: return
+        if (!cam.cameraInfo.hasFlashUnit()) {
+            Toast.makeText(this, "这台设备没有闪光灯", Toast.LENGTH_SHORT).show()
+            return
         }
+        torchOn = !torchOn
+        cam.cameraControl.enableTorch(torchOn)
+        flashButton.setImageResource(
+            if (torchOn) R.drawable.ic_flash_on else R.drawable.ic_flash_off
+        )
     }
 
     private fun scanFromGallery(uri: Uri) {
