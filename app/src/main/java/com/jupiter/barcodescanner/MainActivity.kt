@@ -1,6 +1,7 @@
 package com.jupiter.barcodescanner
 
 import android.app.AlertDialog
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
