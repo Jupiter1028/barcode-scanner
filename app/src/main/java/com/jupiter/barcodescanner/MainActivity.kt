@@ -215,6 +215,7 @@ class MainActivity : AppCompatActivity() {
                     .mapNotNull { it.rawValue?.takeIf { it.isNotBlank() } }
                     .distinct()
                 if (fresh.isEmpty()) {
+                    lastResult = ""
                     if (now - lastMeteringAt > 2500) {
                         runOnUiThread {
                             focusAt(previewView.width / 2f, previewView.height / 2f)
@@ -281,9 +282,13 @@ class MainActivity : AppCompatActivity() {
             .setSingleChoiceItems(values.toTypedArray(), 0) { _, which -> selected = which }
             .setPositiveButton("确定加入") { _, _ ->
                 picking = false
+                lastResult = ""
                 addResult(values[selected])
             }
-            .setNegativeButton("取消") { _, _ -> picking = false }
+            .setNegativeButton("取消") { _, _ ->
+                picking = false
+                lastResult = ""
+            }
             .show()
     }
 
