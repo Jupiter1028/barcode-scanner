@@ -8,6 +8,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.graphics.RectF
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
@@ -81,6 +82,7 @@ class MainActivity : AppCompatActivity() {
     private var lastHandledValue = ""
     private var lastHandledAt = 0L
     private var lastAnalyzeAt = 0L
+    private lateinit var frameView: View
     private val prefs get() = getSharedPreferences("barcode_prefs", Context.MODE_PRIVATE)
     private val keyText = "saved_text"
     private val results = mutableListOf<String>()
@@ -104,6 +106,7 @@ class MainActivity : AppCompatActivity() {
         flashButton = findViewById(R.id.flashButton)
         resultsList = findViewById(R.id.resultsList)
         emptyHint = findViewById(R.id.emptyHint)
+        frameView = findViewById(R.id.frame)
         val modeButton = findViewById<Button>(R.id.modeButton)
 
         adapter = ResultAdapter { pos ->
@@ -231,6 +234,7 @@ class MainActivity : AppCompatActivity() {
             .addOnSuccessListener { barcodes ->
                 imageProxy.close()
                 val fresh = barcodes
+                    .filter { isBarcodeInFrame(it) }
                     .mapNotNull { it.rawValue?.takeIf { it.isNotBlank() } }
                     .distinct()
                 if (fresh.isEmpty()) {
@@ -311,7 +315,30 @@ class MainActivity : AppCompatActivity() {
                 picking = false
                 lastResult = ""
             }
+            .setOnCancelListener {
+                picking = false
+                lastResult = ""
+            }
             .show()
+    }
+
+    private fun isBarcodeInFrame(barcode: Barcode): Boolean {
+        val pv = previewView
+        val locPv = IntArray(2)
+        pv.getLocationInWindow(locPv)
+        val locFr = IntArray(2)
+        frameView.getLocationInWindow(locFr)
+        val fw = frameView.width.toFloat()
+        val fh = frameView.height.toFloat()
+        if (fw <= 0f || fh <= 0f || pv.width <= 0 || pv.height <= 0) return true
+        val x0 = (locFr[0] - locPv[0]) / pv.width
+        val y0 = (locFr[1] - locPv[1]) / pv.height
+        val x1 = x0 + fw / pv.width
+        val y1 = y0 + fh / pv.height
+        val bb = barcode.boundingBox ?: return true
+        val cx = bb.centerX()
+        val cy = bb.centerY()
+        return cx > x0 - 0.1 && cx < x1 + 0.1 && cy > y0 - 0.1 && cy < y1 + 0.1
     }
 
     private fun beep() {
