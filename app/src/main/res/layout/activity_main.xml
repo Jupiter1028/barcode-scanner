@@ -15,14 +15,44 @@
         app:layout_constraintTop_toTopOf="parent" />
 
     <View
-        android:id="@+id/scrim"
+        android:id="@+id/dimTop"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="#59000000"
-        app:layout_constraintBottom_toTopOf="@id/panel"
+        android:background="#B3000000"
+        app:layout_constraintBottom_toTopOf="@id/frame"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
+
+    <View
+        android:id="@+id/dimBottom"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="#B3000000"
+        app:layout_constraintBottom_toTopOf="@id/panel"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/frame" />
+
+    <View
+        android:id="@+id/dimLeft"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="#B3000000"
+        app:layout_constraintBottom_toBottomOf="@id/frame"
+        app:layout_constraintEnd_toStartOf="@id/frame"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="@id/frame" />
+
+    <View
+        android:id="@+id/dimRight"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="#B3000000"
+        app:layout_constraintBottom_toBottomOf="@id/frame"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@id/frame"
+        app:layout_constraintTop_toTopOf="@id/frame" />
 
     <View
         android:id="@+id/frame"

@@ -34,6 +34,9 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.mlkit.vision.barcode.Barcode
+import com.google.mlkit.vision.barcode.BarcodeScanner
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import java.io.File
@@ -53,7 +56,20 @@ class MainActivity : AppCompatActivity() {
     private var scanMode1D = true
     private var camera: Camera? = null
     private val analysisExecutor = Executors.newSingleThreadExecutor()
-    private val barcodeScanner = BarcodeScanning.getClient()
+    private val scanner1D = BarcodeScanning.getClient(
+        BarcodeScannerOptions.Builder()
+            .setBarcodeFormats(
+                Barcode.FORMAT_CODE_128, Barcode.FORMAT_CODE_39, Barcode.FORMAT_CODE_93,
+                Barcode.FORMAT_CODABAR, Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8,
+                Barcode.FORMAT_ITF, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E
+            )
+            .build()
+    )
+    private val scanner2D = BarcodeScanning.getClient(
+        BarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+            .build()
+    )
     private val prefs get() = getSharedPreferences("barcode_prefs", Context.MODE_PRIVATE)
     private val keyText = "saved_text"
     private val results = mutableListOf<String>()
@@ -136,7 +152,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val analysis = ImageAnalysis.Builder()
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .setTargetResolution(Size(1280, 720))
+                    .setTargetResolution(Size(1920, 1080))
                     .build()
                     .also { it.setAnalyzer(analysisExecutor, ::analyze) }
                 provider.unbindAll()
@@ -156,7 +172,8 @@ class MainActivity : AppCompatActivity() {
         val mediaImage = imageProxy.image
         if (mediaImage != null) {
             val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-            barcodeScanner.process(image)
+            val scanner = if (scanMode1D) scanner1D else scanner2D
+            scanner.process(image)
                 .addOnSuccessListener { barcodes ->
                     handleBarcodeValues(
                         barcodes.mapNotNull { it.rawValue?.takeIf { it.isNotBlank() } }.distinct()
@@ -298,7 +315,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val image = InputImage.fromBitmap(bitmap, 0)
-        barcodeScanner.process(image)
+        val scanner = if (scanMode1D) scanner1D else scanner2D
+        scanner.process(image)
             .addOnSuccessListener { barcodes ->
                 val values = barcodes.mapNotNull { it.rawValue?.takeIf { it.isNotBlank() } }.distinct()
                 if (values.isEmpty()) {
@@ -318,7 +336,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        barcodeScanner.close()
+        scanner1D.close()
+        scanner2D.close()
         analysisExecutor.shutdown()
     }
 }
