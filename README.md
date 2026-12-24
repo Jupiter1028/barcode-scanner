@@ -1,6 +1,8 @@
 # 条码扫描器
 
-一个轻量的安卓条码扫描 App：打开即扫，识别结果自动保存到文本框，支持一维码与二维码双模式、多条码选择、扫码提示音，附带相册识码、手电筒、批量复制与导出。
+一个轻量的安卓条码扫描 App：打开即扫，识别结果保存在列表里，支持一维码与二维码双模式、多条码选择、扫码提示音，附带相册识码、手电筒、批量复制与导出。
+
+[English README](README_en.md)
 
 ## 功能
 
@@ -21,10 +23,12 @@
 
 ## 下载安装
 
-1. 从本仓库的 `apk` 分支下载 [`app-debug.apk`](https://github.com/Jupiter1028/barcode-scanner/blob/apk/build/app-debug.apk)（由 GitHub Actions 自动构建，始终是最新版）
+1. 从 [Releases 页面](https://github.com/Jupiter1028/barcode-scanner/releases/latest) 下载 `app-debug.apk`（云端构建产物，始终是最新版）
 2. 传到手机（微信文件传输助手 / QQ / 数据线均可），点击安装
 3. 若系统提示「禁止安装」：进入 设置 → 允许安装未知来源应用 → 允许
 4. 打开 App，允许相机权限即可使用
+
+> 也可从 [`apk` 分支](https://github.com/Jupiter1028/barcode-scanner/blob/apk/build/app-debug.apk)直接下载同一份 APK。
 
 > 本 APK 为 debug 签名版，未做代码混淆，体积较大但功能完整；国内主流手机均可直接安装。
 
