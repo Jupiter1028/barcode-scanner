@@ -19,7 +19,7 @@
 
 ## 截图
 
-暂无截图，可自行构建后补。
+![主界面](https://github.com/Jupiter1028/barcode-scanner/raw/main/screenshots/app-v1.0.12.jpg)
 
 ## 下载安装
 
