@@ -56,7 +56,6 @@ class MainActivity : AppCompatActivity() {
     private var picking = false
     private var scanMode1D = true
     private var camera: Camera? = null
-    private var torchAuto = false
     private var lastMeteringAt = 0L
     private var initialSpan = 0f
     private var zoomBase = 1f
@@ -205,8 +204,6 @@ class MainActivity : AppCompatActivity() {
         lastAnalyzeAt = now
         val mediaImage = imageProxy.image
         if (mediaImage != null) {
-            val lum = averageLuminance(imageProxy)
-            maybeAutoTorch(lum)
             val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
             barcodeScanner.process(image)
                 .addOnSuccessListener { barcodes ->
@@ -235,41 +232,10 @@ class MainActivity : AppCompatActivity() {
         imageProxy.close()
     }
 
-    private fun averageLuminance(imageProxy: ImageProxy): Float {
-        return try {
-            val plane = imageProxy.planes[0]
-            val bytes = ByteArray(plane.buffer.remaining())
-            plane.buffer.get(bytes)
-            val rowStride = plane.rowStride
-            var sum = 0L
-            var count = 0
-            val rows = bytes.size / rowStride
-            for (row in 0 until rows step 4) {
-                val rowStart = row * rowStride
-                for (x in rowStart until rowStart + rowStride step maxOf(8, rowStride / 24)) {
-                    sum += bytes[x].toLong()
-                    count++
-                }
-            }
-            if (count > 0) sum.toFloat() / count else 255f
-        } catch (_: Exception) {
-            255f
-        }
-    }
-
-    private fun maybeAutoTorch(lum: Float) {
-        if (lum < 45 && !torchOn) {
-            enableTorch(true, auto = true)
-        } else if (lum > 110 && torchAuto) {
-            enableTorch(false, auto = true)
-        }
-    }
-
-    private fun enableTorch(on: Boolean, auto: Boolean) {
+    private fun enableTorch(on: Boolean) {
         val cam = camera ?: return
         cam.cameraControl.enableTorch(on)
         torchOn = on
-        torchAuto = auto
         flashButton.setImageResource(
             if (torchOn) R.drawable.ic_flash_on else R.drawable.ic_flash_off
         )
@@ -408,7 +374,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "这台设备没有闪光灯", Toast.LENGTH_SHORT).show()
             return
         }
-        enableTorch(!torchOn, auto = false)
+        enableTorch(!torchOn)
     }
 
     private fun scanFromGallery(uri: Uri) {
