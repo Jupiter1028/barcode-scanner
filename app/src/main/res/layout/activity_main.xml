@@ -55,16 +55,16 @@
             android:textSize="18sp"
             android:textStyle="bold" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/modeButton"
             android:layout_width="wrap_content"
             android:layout_height="38dp"
             android:layout_marginEnd="8dp"
-            android:background="#66000000"
-            android:contentDescription="切换一维码/二维码扫描模式"
             android:text="一维码"
             android:textColor="#FFFFFF"
-            android:textSize="13sp" />
+            android:textSize="13sp"
+            app:backgroundTint="#495057"
+            app:cornerRadius="19dp" />
 
         <ImageButton
             android:id="@+id/flashButton"
@@ -122,28 +122,40 @@
             android:layout_marginTop="10dp"
             android:orientation="horizontal">
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/copyButton"
+                style="@style/Widget.Material3.Button"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="44dp"
                 android:layout_weight="1"
-                android:text="复制全部" />
+                android:text="复制全部"
+                android:textSize="14sp"
+                app:backgroundTint="#4C6EF5"
+                app:cornerRadius="22dp" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/clearButton"
+                style="@style/Widget.Material3.Button"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="44dp"
                 android:layout_weight="1"
                 android:layout_marginStart="8dp"
-                android:text="清空" />
+                android:text="清空"
+                android:textSize="14sp"
+                app:backgroundTint="#495057"
+                app:cornerRadius="22dp" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/saveButton"
+                style="@style/Widget.Material3.Button"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="44dp"
                 android:layout_weight="1"
                 android:layout_marginStart="8dp"
-                android:text="保存到手机" />
+                android:text="保存"
+                android:textSize="14sp"
+                app:backgroundTint="#2F9E44"
+                app:cornerRadius="22dp" />
         </LinearLayout>
     </LinearLayout>
 
