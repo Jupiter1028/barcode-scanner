@@ -1,6 +1,8 @@
 # Barcode Scanner
 
-A lightweight Android barcode scanner app: open the camera and scan, results are saved in a list. Supports both 1D barcodes and 2D QR codes, multi-barcode selection, a scan success beep, and gallery-based recognition.
+A lightweight Android barcode scanner app: open the camera and scan, confirm the result before it goes into the list. Supports 1D/QR dual modes, out-of-frame filtering, a scan beep, plus gallery recognition, torch, bulk copy and export.
+
+> **Note**: this version was developed for the author's own work needs — features follow personal use. If you need something different, feel free to take the source code (MIT) and adapt it.
 
 [中文 README](README.md)
 
